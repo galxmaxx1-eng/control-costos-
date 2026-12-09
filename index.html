@@ -2,9 +2,8 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Chapín & Go - Sistema Integral</title>
-    <!-- Configuración para PWA (App con Icono) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>Delicioso y Nutritivo - Control de Costos</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#10b981">
     <link rel="apple-touch-icon" href="icon.png">
@@ -13,30 +12,34 @@
     <!-- Firebase Realtime Database SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <!-- jsPDF + AutoTable para descarga directa de PDF en teléfono y PC -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
     <!-- Notificación Flotante (Toast) -->
-    <div id="toastNotification" class="toast hidden">✅ Insumo agregado con éxito</div>
+    <div id="toastNotification" class="toast hidden">✅ Guardado con éxito</div>
 
     <!-- Pantalla de Login / PIN -->
     <div id="loginScreen" class="login-overlay">
         <div class="login-box glow-card">
             <h2>🔒 Acceso Restringido</h2>
-            <p>Ingresa la clave de acceso</p>
-            <input type="password" id="pinInput" maxlength="4" placeholder="••••">
+            <p>Delicioso y Nutritivo • Control de Costos</p>
+            <input type="password" id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••">
             <button id="loginBtn" class="btn-primary btn-effect" type="button">Ingresar</button>
             <p id="loginError" class="error-msg"></p>
         </div>
     </div>
 
     <!-- Contenido Principal -->
-    <div id="appContent" class="hidden">
+    <div id="appContent" class="app-container hidden">
         <header class="app-header">
             <div class="header-top">
                 <div class="brand-title">
-                    <h1>📊 Sabor Chapín & Go</h1>
-                    <span class="badge-go">Sincronizado en Tiempo Real</span>
+                    <h1>📊 Delicioso y Nutritivo</h1>
+                    <span id="syncStatusBadge" class="badge-go">Conectando a la nube...</span>
                 </div>
                 <button id="logoutBtn" class="btn-logout btn-effect" type="button">🔒 Salir</button>
             </div>
@@ -45,27 +48,29 @@
         <main class="main-layout">
             <!-- Pestañas Superiores de Herramientas -->
             <nav class="tool-tabs">
-                <button class="tool-tab-btn active btn-effect" id="tabCostosBtn" type="button">💰 Control de Gastos</button>
-                <button class="tool-tab-btn btn-effect" id="tabEscandalloBtn" type="button">🧮 Calculadora de Costos</button>
-                <button class="tool-tab-btn btn-effect" id="tabMermasBtn" type="button">📉 Mermas y Desperdicios</button>
-                <button class="tool-tab-btn btn-effect" id="tabArchivosBtn" type="button">📅 Archivado por Día</button>
+                <button class="tool-tab-btn active btn-effect" id="tabCostosBtn" type="button">💰 Gastos y Ventas</button>
+                <button class="tool-tab-btn btn-effect" id="tabEscandalloBtn" type="button">🧮 Calculadora Costo</button>
+                <button class="tool-tab-btn btn-effect" id="tabMermasBtn" type="button">📉 Mermas</button>
+                <button class="tool-tab-btn btn-effect" id="tabArchivosBtn" type="button">📅 Días Archivados</button>
             </nav>
 
-            <!-- VISTA 1: CONTROL DE GASTOS -->
+            <!-- VISTA 1: CONTROL DE GASTOS Y VENTAS DEL TURNO -->
             <section id="costosSection" class="view-section">
                 <section class="top-dashboard">
+
+                    <!-- TARJETA 1: PRESUPUESTO SEMANAL Y PDF DIRECTO -->
                     <div class="card budget-card glow-card">
                         <h2>Presupuesto Semanal de Inversión</h2>
                         <div class="budget-input-group">
                             <span>Q</span>
-                            <input type="number" id="budgetInput" value="3000" step="100">
+                            <input type="number" id="budgetInput" inputmode="decimal" value="3000" step="100">
                             <button id="setBudgetBtn" class="btn-secondary btn-effect" type="button">Actualizar</button>
                         </div>
                         
                         <div class="budget-stats">
                             <div>
-                                <span>Gastado Total:</span>
-                                <strong id="totalSpent">Q0.00</strong>
+                                <span>Gastado Hoy:</span>
+                                <strong id="totalSpent" style="color: var(--danger);">Q0.00</strong>
                             </div>
                             <div>
                                 <span>Disponible:</span>
@@ -73,80 +78,136 @@
                             </div>
                         </div>
 
+                        <!-- Resumen rápido por categoría en vivo -->
+                        <div id="categorySummaryPills" class="cat-summary-pills"></div>
+
                         <div class="reports-group">
-                            <button id="printModuleReportBtn" class="btn-report btn-module btn-effect" type="button">📄 Reporte del Módulo Activo</button>
-                            <button id="printGeneralReportBtn" class="btn-report btn-general btn-effect" type="button">📊 Reporte Detallado General</button>
+                            <button id="downloadModulePdfBtn" class="btn-report btn-module btn-effect" type="button">📄 PDF del Módulo Activo</button>
+                            <button id="downloadGeneralPdfBtn" class="btn-report btn-general btn-effect" type="button">📊 Descargar PDF Clasificado</button>
                         </div>
                     </div>
 
-                    <!-- Navegación por Categorías -->
-                    <nav class="category-nav">
-                        <button class="nav-btn active btn-effect" data-cat="Desechables" type="button">🥤 Desechables</button>
-                        <button class="nav-btn btn-effect" data-cat="Abarrotería" type="button">🌾 Abarrotería</button>
-                        <button class="nav-btn btn-effect" data-cat="Lácteos" type="button">🧀 Lácteos</button>
-                        <button class="nav-btn btn-effect" data-cat="Carnes" type="button">🥩 Carnes</button>
-                        <button class="nav-btn btn-effect" data-cat="Frutas" type="button">🍓 Frutas</button>
-                        <button class="nav-btn btn-effect" data-cat="Verduras" type="button">🥬 Verduras</button>
-                        <button class="nav-btn btn-effect" data-cat="Panadería" type="button">🍞 Panadería</button>
-                        <button class="nav-btn btn-effect" data-cat="CajaChica" type="button">💵 Caja Chica</button>
-                    </nav>
+                    <!-- TARJETA 2: VENTAS DEL TURNO Y GANANCIA NETA -->
+                    <div class="card sales-card glow-card">
+                        <div class="sales-header">
+                            <h3>💵 Venta del Turno y Ganancia Real</h3>
+                            <span class="mini-hint">Se guarda solo al escribir</span>
+                        </div>
+                        <div class="sales-inputs-grid">
+                            <div class="form-group-compact">
+                                <label for="cashSalesInput">Venta Efectivo (Q)</label>
+                                <input type="number" id="cashSalesInput" inputmode="decimal" step="0.01" placeholder="0.00">
+                            </div>
+                            <div class="form-group-compact">
+                                <label for="posSalesInput">Tarjeta / BamAcepta (Q)</label>
+                                <input type="number" id="posSalesInput" inputmode="decimal" step="0.01" placeholder="0.00">
+                            </div>
+                            <div class="form-group-compact">
+                                <label for="reinvestPctInput">% Reinversión</label>
+                                <input type="number" id="reinvestPctInput" inputmode="numeric" value="20" min="0" max="100">
+                            </div>
+                        </div>
 
-                    <!-- Asistente de Voz por IA -->
+                        <div class="profit-summary-grid">
+                            <div class="profit-pill">
+                                <span>Venta Total</span>
+                                <strong id="totalSalesDisplay">Q0.00</strong>
+                            </div>
+                            <div class="profit-pill">
+                                <span>Gastos + Mermas</span>
+                                <strong id="totalOutflowDisplay" style="color: var(--danger);">Q0.00</strong>
+                            </div>
+                            <div class="profit-pill highlight-pill">
+                                <span>Utilidad Neta</span>
+                                <strong id="netProfitDisplay">Q0.00</strong>
+                            </div>
+                            <div class="profit-pill">
+                                <span>Ahorro Reinversión</span>
+                                <strong id="reinvestAmountDisplay" style="color: #38bdf8;">Q0.00</strong>
+                            </div>
+                            <div class="profit-pill">
+                                <span>Libre para Ti</span>
+                                <strong id="freeProfitDisplay" style="color: var(--accent);">Q0.00</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- NAVEGACIÓN POR CATEGORÍAS (2 FILAS FÁCILES DE APACHAR) -->
+                    <div class="category-section">
+                        <p class="section-label">1. Toca la categoría de compra:</p>
+                        <nav class="category-nav">
+                            <button class="nav-btn active btn-effect" data-cat="Desechables" type="button">🥤 Desechables</button>
+                            <button class="nav-btn btn-effect" data-cat="Abarrotería" type="button">🌾 Abarrotería</button>
+                            <button class="nav-btn btn-effect" data-cat="Lácteos" type="button">🧀 Lácteos</button>
+                            <button class="nav-btn btn-effect" data-cat="Carnes" type="button">🥩 Carnes</button>
+                            <button class="nav-btn btn-effect" data-cat="Frutas" type="button">🍓 Frutas</button>
+                            <button class="nav-btn btn-effect" data-cat="Verduras" type="button">🥬 Verduras</button>
+                            <button class="nav-btn btn-effect" data-cat="Panadería" type="button">🍞 Panadería</button>
+                            <button class="nav-btn btn-effect" data-cat="CajaChica" type="button">💵 Caja Chica</button>
+                        </nav>
+                    </div>
+
+                    <!-- ASISTENTE DE VOZ POR IA -->
                     <section class="card ai-card glow-card-purple">
-                        <h3>🤖 Registro Rápido por Voz (IA)</h3>
-                        <p class="ai-desc">Toca el micrófono y dicta tu compra (Ej: "Compré 10 libras de tomate a 45 quetzales")</p>
+                        <h3>🤖 Dictado Rápido por Voz</h3>
+                        <p class="ai-desc">Toca el botón y di tu compra (Ej: "10 libras de tomate 45 quetzales")</p>
                         <button id="voiceBtn" class="btn-voice btn-effect" type="button">🎙️ Tocar para Dictar Compra</button>
                         <p id="voiceStatus" class="voice-status"></p>
                     </section>
                 </section>
 
                 <div class="content-grid">
+                    <!-- PANEL DE INSUMOS RÁPIDOS PARA APACHAR -->
                     <aside class="card side-panel glow-card">
-                        <div class="panel-header">
-                            <h3 id="quickCatalogTitle">📋 Insumos de Desechables</h3>
-                            <p>Ingresa cantidad, presentación, precio y presiona <b>+</b></p>
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 id="quickCatalogTitle">📋 Insumos de Desechables</h3>
+                                <p>Pon cantidad, precio en Q y apacha <b>+ Agregar</b></p>
+                            </div>
+                            <button id="toggleCatalogBtn" class="btn-toggle-cat btn-effect" type="button">Ocultar lista</button>
                         </div>
                         <div id="quickCatalogList" class="quick-catalog-list"></div>
                     </aside>
 
+                    <!-- PANEL DE REGISTRO MANUAL E HISTORIAL DEL DÍA -->
                     <div class="right-panel">
                         <section class="card module-card">
-                            <h3 id="currentModuleTitle">Registro Individual o Búsqueda</h3>
+                            <h3 id="currentModuleTitle">✍️ Registro Rápido en Desechables</h3>
                             <form id="moduleExpenseForm">
                                 <div class="form-group">
-                                    <label for="moduleItemInput">Insumo Seleccionado</label>
-                                    <input type="text" id="moduleItemInput" list="moduleItemList" placeholder="Selecciona de la lista o escribe..." required>
+                                    <label for="moduleItemInput">¿Qué compraste?</label>
+                                    <input type="text" id="moduleItemInput" list="moduleItemList" placeholder="Escribe o elige de la lista..." required>
                                     <datalist id="moduleItemList"></datalist>
                                 </div>
 
                                 <div class="form-group">
-                                    <label for="moduleAmount">Monto Gastado (Q)</label>
-                                    <input type="number" id="moduleAmount" step="0.01" placeholder="0.00" required>
+                                    <label for="moduleAmount">Monto Total Gastado (Q)</label>
+                                    <input type="number" id="moduleAmount" inputmode="decimal" step="0.01" placeholder="0.00" required>
                                 </div>
 
-                                <button type="submit" class="btn-primary btn-effect">+ Registrar Gasto Especial</button>
+                                <button type="submit" class="btn-primary btn-effect">+ Registrar Compra</button>
                             </form>
 
                             <hr class="divider">
 
                             <div class="add-custom-group">
-                                <h4>➕ Agregar nuevo insumo a esta categoría</h4>
+                                <h4>➕ Guardar nuevo insumo fijo en esta categoría</h4>
                                 <div class="input-inline">
-                                    <input type="text" id="newCatalogItemInput" placeholder="Ej: Vaso especial, Condimento extra...">
-                                    <button id="addCatalogItemBtn" class="btn-secondary btn-effect" type="button">Guardar</button>
+                                    <input type="text" id="newCatalogItemInput" placeholder="Ej: Vaso 12 oz, Pechuga de pollo...">
+                                    <button id="addCatalogItemBtn" class="btn-secondary btn-effect" type="button">Guardar Insumo</button>
                                 </div>
                             </div>
                         </section>
 
                         <section class="card">
                             <div class="section-header-flex">
-                                <h3 id="moduleHistoryTitle">Compras Registradas en Desechables</h3>
-                                <button id="archiveDayBtn" class="btn-archive btn-effect" type="button">📦 Archivar Compras de Hoy</button>
+                                <h3 id="moduleHistoryTitle">Compras de Hoy en Desechables</h3>
+                                <button id="archiveDayBtn" class="btn-archive btn-effect" type="button">📦 Cerrar y Archivar Día</button>
                             </div>
                             <div id="moduleExpenseGrid" class="expense-cards-grid"></div>
                         </section>
 
-                        <button id="clearExpensesBtn" class="btn-danger btn-effect" type="button">Reiniciar Todos los Gastos</button>
+                        <button id="clearExpensesBtn" class="btn-danger btn-effect" type="button">🗑️ Reiniciar Gastos de Hoy</button>
                     </div>
                 </div>
             </section>
@@ -155,20 +216,20 @@
             <section id="escandalloSection" class="view-section hidden">
                 <div class="card glow-card">
                     <h2>🧮 Calculadora de Costo Real por Platillo / Licuado</h2>
-                    <p class="subtitle">Calcula el margen de ganancia limpia por unidad vendida</p>
+                    <p class="subtitle">Calcula tu ganancia limpia por unidad vendida</p>
                     
                     <div class="escandallo-grid">
                         <div class="form-group">
                             <label>Nombre del Producto / Platillo</label>
-                            <input type="text" id="escName" placeholder="Ej: Shuco de Carne / Licuado Fresa 16 oz">
+                            <input type="text" id="escName" placeholder="Ej: Sándwich Especial / Licuado Fresa 16 oz">
                         </div>
                         <div class="form-group">
                             <label>Costo Total de Insumos (Q)</label>
-                            <input type="number" id="escCost" step="0.01" placeholder="Ej: 6.00">
+                            <input type="number" id="escCost" inputmode="decimal" step="0.01" placeholder="Ej: 6.00">
                         </div>
                         <div class="form-group">
                             <label>Precio de Venta al Público (Q)</label>
-                            <input type="number" id="escPrice" step="0.01" placeholder="Ej: 18.00">
+                            <input type="number" id="escPrice" inputmode="decimal" step="0.01" placeholder="Ej: 18.00">
                         </div>
                         <button id="calcEscandalloBtn" class="btn-primary btn-effect" type="button">Calcular Ganancia</button>
                     </div>
@@ -190,7 +251,7 @@
             <section id="mermasSection" class="view-section hidden">
                 <div class="card glow-card">
                     <h2>📉 Registro Rápido de Mermas y Desperdicios</h2>
-                    <p class="subtitle">Anota frutas maduras o insumos dañados para ajustar tus ganancias reales</p>
+                    <p class="subtitle">Anota frutas maduras o insumos dañados (se descuentan automático de tu utilidad)</p>
                     
                     <form id="mermaForm" class="merma-form">
                         <div class="form-group">
@@ -199,21 +260,21 @@
                         </div>
                         <div class="form-group">
                             <label>Monto Estimado de Pérdida (Q)</label>
-                            <input type="number" id="mermaAmount" step="0.01" placeholder="0.00" required>
+                            <input type="number" id="mermaAmount" inputmode="decimal" step="0.01" placeholder="0.00" required>
                         </div>
-                        <button type="submit" class="btn-danger btn-effect">+ Registrar Merma</button>
+                        <button type="submit" class="btn-danger-solid btn-effect">+ Registrar Merma</button>
                     </form>
 
-                    <h3 style="margin-top:20px;">Historial de Mermas</h3>
+                    <h3 style="margin-top:20px; margin-bottom:10px;">Historial de Mermas</h3>
                     <div id="mermaListGrid" class="expense-cards-grid"></div>
                 </div>
             </section>
 
-            <!-- VISTA 4: ARCHIVADO POR DÍA CON DETALLES, PDF Y BORRADO SEGURO -->
+            <!-- VISTA 4: ARCHIVADO POR DÍA CON DETALLES, PDF CLASIFICADO Y BORRADO SEGURO -->
             <section id="archivosSection" class="view-section hidden">
                 <div class="card glow-card">
-                    <h2>📅 Historial de Compras Archivadas por Día</h2>
-                    <p class="subtitle">Consulta los detalles diarios, descarga reportes PDF o elimina registros con PIN</p>
+                    <h2>📅 Historial de Días Archivados</h2>
+                    <p class="subtitle">Consulta el desglose por área, descarga recibos PDF o elimina registros con PIN</p>
                     <div id="archivedDaysContainer" class="archived-days-list"></div>
                 </div>
             </section>
@@ -224,27 +285,16 @@
     <!-- MODAL DE DETALLE DEL DÍA ARCHIVADO -->
     <div id="dayDetailModal" class="login-overlay hidden">
         <div class="login-box glow-card modal-box">
-            <h3 id="modalDayTitle">Detalle de Compras</h3>
+            <h3 id="modalDayTitle">Detalle del Día</h3>
             <p id="modalDaySubtitle" class="subtitle"></p>
+            <div id="modalDayFinancials" class="modal-financials"></div>
             <div id="modalDayItems" class="modal-items-list"></div>
             <div class="modal-actions">
-                <button id="modalPrintPdfBtn" class="btn-primary btn-effect" type="button">📄 Descargar PDF</button>
+                <button id="modalPrintPdfBtn" class="btn-primary btn-effect" type="button">📄 Descargar PDF Clasificado</button>
                 <button id="modalCloseBtn" class="btn-secondary btn-effect" type="button">Cerrar</button>
             </div>
         </div>
     </div>
-
-    <div id="printArea" class="print-only"></div>
-
-    <!-- Inicialización de Firebase con la URL correcta -->
-    <script>
-      const firebaseConfig = {
-        databaseURL: "https://delicioso-y-nutritivo-default-rtdb.firebaseio.com"
-      };
-      if (typeof firebase !== 'undefined' && !firebase.apps.length) {
-        firebase.initializeApp(firebaseConfig);
-      }
-    </script>
 
     <script src="app.js"></script>
 </body>
